@@ -15,6 +15,8 @@ on:
     # 晚间任务：北京时间每天 22:00（UTC 14:00）
     - cron: '0 14 * * *'
   workflow_dispatch:  # 手动触发
+  push:
+    branches: [main]  # 每次提交到 main 也跑一次，兼作改动后的自检
 
 jobs:
   deploy:
