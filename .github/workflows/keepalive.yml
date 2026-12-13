@@ -1,0 +1,45 @@
+name: repo-activity-keepalive
+
+# 目的：公开仓库连续 60 天没有活动（push / release / 合并 PR）时，GitHub 会自动禁用
+# 定时工作流。本工作流每周检查一次仓库是否已经安静超过 40 天，是则提交一个时间戳
+# 文件把计时清零，给 60 天的禁用线留出 20 天余量。
+
+on:
+  schedule:
+    - cron: '0 4 * * 1'   # 每周一 04:00 UTC（北京时间 12:00）
+  workflow_dispatch:       # 手动触发
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  keepalive:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Commit only when the repo has been quiet for 40+ days
+        run: |
+          set -euo pipefail
+          LAST=$(git log -1 --format=%ct)
+          NOW=$(date -u +%s)
+          QUIET=$(( (NOW - LAST) / 86400 ))
+          echo "距离上次提交: ${QUIET} 天"
+          if [ "$QUIET" -lt 40 ]; then
+            echo "仓库仍有活动，跳过保活提交"
+            exit 0
+          fi
+          mkdir -p .github
+          date -u +"%Y-%m-%dT%H:%M:%SZ" > .github/keepalive
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .github/keepalive
+          git commit -m "chore: keepalive commit $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push
